@@ -1,0 +1,32 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large binaries, engines, and neural network weights
+katago_engine/
+KataGo_src/
+models/*.bin.gz
+models/*.gz
+
+# User runtime configuration & personal game records
+config/settings.json
+qp/
+logs/
+
+# Scratch / temporary / OS files
+scratch/
+*.lnk
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
