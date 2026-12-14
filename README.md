@@ -2,10 +2,14 @@
 
 > [!WARNING]
 > **免责与合规声明 (Disclaimer)**
-> 1. **用途限制**：本项目仅用于**个人围棋技术学习、本地人机陪练、AI 棋风研究与 SGF 复盘分析**。
-> 2. **严禁作弊**：**严禁**将本工具用于任何线上围棋平台（包括但不限于野狐、弈城、腾讯围棋、OGS、KGS 等）的真人对弈作弊、段位代打或任何破坏公平竞技与违反平台服务条款的行为。
-> 3. **责任自负**：任何因违规使用本软件而导致的账号封禁、声誉损失或其他法律/合规后果，均由使用者本人自行承担，项目作者及贡献者不承担任何直接或连带责任。
-> 4. **开源许可**：本项目基于 [MIT License](LICENSE) 开源，软件按“原样”提供，不附带任何明示或暗示的担保。
+> 1. **项目定位与非侵入性**：本项目仅作为**计算机视觉（OpenCV）、桌面无障碍交互与棋类 AI 集成技术的开源学习演示项目**，仅通过系统标准接口进行本地屏幕图像分析与界面叠加，**不读取、不修改、不注入任何第三方软件内存、进程或网络通信协议，亦不包含任何反检测或绕过风控机制**。
+> 2. **用途限制与严禁作弊**：本项目仅限用于**个人围棋学习、本地离线人机陪练、AI 棋风研究与 SGF 复盘分析**。**严禁**将本工具（尤其是屏幕实时识别与 `AutoPlayer` 自动化交互模块）用于任何线上围棋平台（包括但不限于野狐、弈城、腾讯围棋、OGS、KGS 等）的真人对弈作弊、段位代打或任何破坏公平竞技与违反平台服务条款的行为。
+> 3. **自动化模块专项声明**：`AutoPlayer` 模块仅用于本地离线棋盘测试、运动学轨迹研究与桌面 UI 自动化技术演示，禁止将其应用于任何在线竞技或商业平台。
+> 4. **非商业与无技术支持声明**：本项目完全免费开源，作者不提供任何付费定制、代练或针对特定第三方平台的适配/使用指导。任何二次分发或违规使用行为均与原作者无关，由此引发的账号封禁、民事或法律后果由使用者本人全权承担。
+> 5. **合规响应**：如任何平台或权利人认为本项目存在合规或侵权疑虑，请通过 GitHub Issue 联系作者，作者将在核实后第一时间配合修改或下架。
+> 6. **开源许可**：本项目基于 [MIT License](LICENSE) 开源，软件按“原样”（AS IS）提供，不附带任何明示或暗示的担保。
+>
+> *English Notice: This repository is strictly for educational, research, and local offline Go study/review purposes. It does not inspect, modify, or hook into any third-party client memory or network traffic. Using this software—including screen recognition or automated input—on online Go servers to gain an unfair advantage or violate Terms of Service is strictly prohibited. The author assumes no liability for any misuse.*
 
 基于深度学习围棋引擎 **KataGo**、OpenCV 图像识别与 PySide6 开发的 Windows 实时屏幕透视围棋辅助与复盘工具。
 
