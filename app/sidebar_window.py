@@ -170,8 +170,6 @@ class SidebarWindow(QWidget):
     candidate_clicked = Signal(int)             # table row
     grid_toggled = Signal(bool)
     global_space_toggled = Signal(bool)
-    auto_play_toggled = Signal(bool)            # 自动落子开关信号
-    one_shot_play_requested = Signal(int)       # 一键单步代下信号 (携带选点序号)
     window_closed = Signal()
 
     # Legacy signals for backwards compatibility
@@ -358,15 +356,6 @@ class SidebarWindow(QWidget):
         btn_refresh.clicked.connect(self.refresh_requested.emit)
         h_actions.addWidget(btn_refresh, stretch=1)
 
-        self.btn_auto_play = QPushButton("🤖 自动")
-        self.btn_auto_play.setCheckable(True)
-        self.btn_auto_play.setChecked(False)
-        self.btn_auto_play.setFixedHeight(26)
-        self.btn_auto_play.setToolTip("开启全自动拟人托管落子 (或快捷键 F8 / Ctrl+空格 单步一键代下)")
-        self._update_auto_play_btn_style(False)
-        self.btn_auto_play.toggled.connect(self._on_auto_play_btn_toggled)
-        h_actions.addWidget(self.btn_auto_play, stretch=1)
-
         self.main_layout.addLayout(h_actions)
 
         # 5. Turn Breathing Button
@@ -459,8 +448,7 @@ class SidebarWindow(QWidget):
         self.table_moves.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
         self.table_moves.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table_moves.itemClicked.connect(lambda item: self.candidate_clicked.emit(item.row()))
-        self.table_moves.cellDoubleClicked.connect(lambda r, c: self.one_shot_play_requested.emit(r))
-        self.table_moves.setToolTip("单击预览变化图，双击一键代下当前选点 (快捷键 F8 / Ctrl+空格)")
+        self.table_moves.setToolTip("单击预览变化图")
         self.table_moves.setFixedHeight(95)
         v_moves.addWidget(self.table_moves)
         self.main_layout.addWidget(grp_moves)
@@ -1003,56 +991,6 @@ class SidebarWindow(QWidget):
     def is_humanized(self) -> bool:
         if self._active_mode == MODE_CUSTOM and hasattr(self, "chk_humanized_custom"):
             return self.chk_humanized_custom.isChecked()
-        return False
-
-    def _on_auto_play_btn_toggled(self, checked: bool):
-        self._update_auto_play_btn_style(checked)
-        self.auto_play_toggled.emit(checked)
-
-    def _update_auto_play_btn_style(self, checked: bool):
-        if hasattr(self, "btn_auto_play"):
-            if checked:
-                self.btn_auto_play.setText("🤖 自动开")
-                self.btn_auto_play.setStyleSheet("""
-                    QPushButton {
-                        background-color: #143820;
-                        color: #52c41a;
-                        border: 1px solid #27ae60;
-                        border-radius: 4px;
-                        font-weight: bold;
-                        font-size: 11px;
-                    }
-                    QPushButton:hover {
-                        background-color: #1b4d2c;
-                        color: #ffffff;
-                    }
-                """)
-            else:
-                self.btn_auto_play.setText("🤖 自动")
-                self.btn_auto_play.setStyleSheet("""
-                    QPushButton {
-                        background-color: #161a29;
-                        color: #a0aec0;
-                        border: 1px solid #323b54;
-                        border-radius: 4px;
-                        font-size: 11px;
-                    }
-                    QPushButton:hover {
-                        background-color: #252c42;
-                        color: #ffffff;
-                    }
-                """)
-
-    def set_auto_play(self, enabled: bool):
-        if hasattr(self, "btn_auto_play"):
-            self.btn_auto_play.blockSignals(True)
-            self.btn_auto_play.setChecked(enabled)
-            self._update_auto_play_btn_style(enabled)
-            self.btn_auto_play.blockSignals(False)
-
-    def is_auto_play(self) -> bool:
-        if hasattr(self, "btn_auto_play"):
-            return self.btn_auto_play.isChecked()
         return False
 
     def _on_custom_controls_changed(self):

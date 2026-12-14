@@ -29,7 +29,6 @@ from app.sgf_repertoire import (
     MASTER_CONFIGS, MATCH_CONDITIONS, LADDER_RANKS, get_ladder_rank_config
 )
 from app.sgf_downloader import SgfDownloader
-from app.auto_player import AutoPlayer
 
 
 class GoAssistantApp(QtCore.QObject):
@@ -57,8 +56,6 @@ class GoAssistantApp(QtCore.QObject):
         self.turn_state = "MY_TURN" if self.my_color == "B" else "OPPONENT_THINKING"
         self._last_toggle_time = 0.0
         self._space_was_down = False
-        self._f8_was_down = False
-        self._last_auto_played_move = None
         self.global_space_enabled = True
         self.komi = float(self.cfg.get("komi", 7.5))
 
@@ -193,19 +190,7 @@ class GoAssistantApp(QtCore.QObject):
         # Snip overlay signal
         self.snip_overlay.snip_completed.connect(self.on_snip_completed)
 
-        # Auto-Player Actuator (Option C: Semi-Auto + Full-Auto)
-        self.auto_player = AutoPlayer(self)
-        self.auto_player.double_click_mode = bool(self.cfg.get("auto_play_double_click", False))
-        self.auto_play_enabled = bool(self.cfg.get("auto_play_enabled", False))
-        self.sidebar_win.set_auto_play(self.auto_play_enabled)
-        self.auto_player.set_enabled(self.auto_play_enabled)
-
-        self.sidebar_win.auto_play_toggled.connect(self.on_auto_play_toggled)
-        self.sidebar_win.one_shot_play_requested.connect(self.do_one_shot_play)
-        self.auto_player.play_completed.connect(self.on_auto_play_completed)
-        self.auto_player.status_updated.connect(self.sidebar_win.lbl_status.setText)
-
-        # 7. Local Qt Shortcuts (Space for toggle, F5 for refresh, F9 for adjust, F8/Ctrl+Space for one-shot auto play)
+        # 7. Local Qt Shortcuts (Space for toggle, F5 for refresh, F9 for adjust)
         self.sc_f9_b = QShortcut(QKeySequence("F9"), self.board_win)
         self.sc_f9_b.activated.connect(self.sidebar_win.toggle_click_thru_extern)
         self.sc_f9_s = QShortcut(QKeySequence("F9"), self.sidebar_win)
@@ -216,30 +201,15 @@ class GoAssistantApp(QtCore.QObject):
         self.sc_space_s = QShortcut(QKeySequence(Qt.Key.Key_Space), self.sidebar_win)
         self.sc_space_s.activated.connect(self.toggle_turn_manual)
 
-        self.sc_f8_b = QShortcut(QKeySequence("F8"), self.board_win)
-        self.sc_f8_b.activated.connect(lambda: self.do_one_shot_play(0))
-        self.sc_f8_s = QShortcut(QKeySequence("F8"), self.sidebar_win)
-        self.sc_f8_s.activated.connect(lambda: self.do_one_shot_play(0))
-
-        self.sc_cspace_b = QShortcut(QKeySequence("Ctrl+Space"), self.board_win)
-        self.sc_cspace_b.activated.connect(lambda: self.do_one_shot_play(0))
-        self.sc_cspace_s = QShortcut(QKeySequence("Ctrl+Space"), self.sidebar_win)
-        self.sc_cspace_s.activated.connect(lambda: self.do_one_shot_play(0))
-
         self.sc_f5_b = QShortcut(QKeySequence(Qt.Key.Key_F5), self.board_win)
         self.sc_f5_b.activated.connect(self.do_refresh)
         self.sc_f5_s = QShortcut(QKeySequence(Qt.Key.Key_F5), self.sidebar_win)
         self.sc_f5_s.activated.connect(self.do_refresh)
 
-        # 8. Global Space & F8 Key Listener via GetAsyncKeyState
+        # 8. Global Space Key Listener via GetAsyncKeyState
         self.key_timer = QTimer(self)
         self.key_timer.timeout.connect(self._check_global_keys)
         self.key_timer.start(35)
-
-        # Periodic opponent stone detector for full-auto play
-        self.opponent_check_timer = QTimer(self)
-        self.opponent_check_timer.timeout.connect(self._check_opponent_move_auto)
-        self.opponent_check_timer.start(800)
 
         # 9. State cache
         self.last_analyzed_state = np.zeros((19, 19), dtype=np.int32)
@@ -569,8 +539,6 @@ class GoAssistantApp(QtCore.QObject):
         if now - self._last_toggle_time < 0.15:
             return
         self._last_toggle_time = now
-        self.auto_player.cancel_pending()
-        self._last_auto_played_move = None
 
         if self.turn_state == "MY_TURN":
             # User played stone -> Switch to OPPONENT_THINKING
@@ -598,7 +566,6 @@ class GoAssistantApp(QtCore.QObject):
 
     def do_refresh(self):
         """Manual rescan (F5)."""
-        self.auto_player.cancel_pending()
         self.detector.reset_calibration()
         if self.turn_state == "MY_TURN":
             self.do_my_turn_analysis()
@@ -1222,8 +1189,6 @@ class GoAssistantApp(QtCore.QObject):
             # Display candidate moves on the transparent overlay
             self.board_win.set_ai_analysis(data)
             self.sidebar_win.lbl_status.setText(f"{status_desc} 一选: {best_mv}")
-            if self.auto_play_enabled:
-                self._trigger_auto_play_schedule()
         else:
             # In opponent thinking mode: ensure board overlay stays completely clean!
             self.board_win.set_ai_analysis(None)
@@ -1233,22 +1198,6 @@ class GoAssistantApp(QtCore.QObject):
         if sys.platform != "win32":
             return
         try:
-            # 0x1B = VK_ESCAPE: Emergency auto-play cancellation
-            is_esc = (ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000) != 0
-            if is_esc:
-                if self.auto_player.is_executing or self.auto_player._pending_plan is not None:
-                    self.auto_player.cancel_pending()
-                    self.sidebar_win.lbl_status.setText("⚠️ 自动落子已紧急中止 (ESC)")
-                if self.auto_play_enabled:
-                    self.sidebar_win.set_auto_play(False)
-                    self.on_auto_play_toggled(False)
-
-            # 0x77 = VK_F8: Global one-shot auto-play
-            is_f8 = (ctypes.windll.user32.GetAsyncKeyState(0x77) & 0x8000) != 0
-            if is_f8 and not self._f8_was_down:
-                self.do_one_shot_play(0)
-            self._f8_was_down = is_f8
-
             if not self.global_space_enabled:
                 return
 
@@ -1326,166 +1275,7 @@ class GoAssistantApp(QtCore.QObject):
         self.katago.terminate_active_query()
         self.sidebar_win.lbl_status.setText("计算超时，已重置引擎 (按空格或F5重新分析)")
 
-    # -------------------------------------------------------------
-    # Option C: Auto-Player Integration (Semi-Auto & Full-Auto)
-    # -------------------------------------------------------------
-    @Slot(bool)
-    def on_auto_play_toggled(self, enabled: bool):
-        """Toggles full-auto play mode."""
-        self.auto_play_enabled = enabled
-        self.cfg.set("auto_play_enabled", enabled)
-        self.auto_player.set_enabled(enabled)
-        if enabled:
-            self.sidebar_win.lbl_status.setText("🤖 全自动托管已开启 (ESC可急停)")
-            if self.turn_state == "MY_TURN" and self.ai_moves_cache:
-                self._trigger_auto_play_schedule()
-        else:
-            self.auto_player.cancel_pending()
-            self.sidebar_win.lbl_status.setText("🤖 自动托管已关闭 (回归手动模式)")
-
-    def do_one_shot_play(self, move_index: int = 0):
-        """
-        Semi-Auto: Executes a single immediate move with natural Bezier mouse glide.
-        Triggered by F8, Ctrl+Space, or double-clicking candidate move in table.
-        """
-        if self.turn_state != "MY_TURN":
-            self.sidebar_win.lbl_status.setText("当前非我方回合，暂不落子")
-            return
-
-        if not self.ai_moves_cache:
-            self.sidebar_win.lbl_status.setText("暂无推荐选点，请稍候...")
-            return
-
-        idx = max(0, min(move_index, len(self.ai_moves_cache) - 1))
-        target_obj = self.ai_moves_cache[idx]
-        mv_gtp = target_obj.get("move")
-        if not mv_gtp or mv_gtp.lower() in ("pass", "resign"):
-            return
-
-        coord = BoardDetector.gtp_to_coord(mv_gtp)
-        if not coord:
-            return
-
-        r, c = coord
-        screen_pt = self.board_win.get_screen_coords_for_intersection(r, c)
-        cell_size = (self.board_win.height() - self.board_win.header_h) / 18.0
-
-        self.sidebar_win.lbl_status.setText(f"一键代下: {mv_gtp}...")
-        self.auto_player.execute_immediate_one_shot(
-            target_gtp=mv_gtp,
-            target_screen_pt=screen_pt,
-            cell_size=cell_size
-        )
-
-    def _trigger_auto_play_schedule(self):
-        """Schedules human-like cognitive delay before placing the top recommended move."""
-        if not self.auto_play_enabled or self.turn_state != "MY_TURN":
-            return
-        if not self.ai_moves_cache:
-            return
-
-        top_mv = self.ai_moves_cache[0]
-        mv_gtp = top_mv.get("move")
-        if not mv_gtp or mv_gtp.lower() in ("pass", "resign"):
-            return
-
-        coord = BoardDetector.gtp_to_coord(mv_gtp)
-        if not coord:
-            return
-
-        r, c = coord
-        screen_pt = self.board_win.get_screen_coords_for_intersection(r, c)
-        cell_size = (self.board_win.height() - self.board_win.header_h) / 18.0
-
-        self.auto_player.schedule_auto_play(
-            target_gtp=mv_gtp,
-            target_screen_pt=screen_pt,
-            cell_size=cell_size,
-            move_info=top_mv,
-            game_moves_count=len(self.game_moves),
-            ladder_rank=self.ladder_rank
-        )
-
-    @Slot(str, int, int)
-    def on_auto_play_completed(self, move, x, y):
-        """Called when auto-player finishes moving and clicking the stone."""
-        self._last_auto_played_move = move
-        self.sidebar_win.lbl_status.setText(f"落子完成: {move} ➔ 切换对方思考")
-        if self.turn_state == "MY_TURN":
-            self.toggle_turn_manual()
-
-    def _check_opponent_move_auto(self):
-        """
-        Periodically checks for opponent's move when full-auto mode is enabled.
-        Features triple-redundant detection, watchdog auto-healing, and unplaced move recovery.
-        """
-        if not self.auto_play_enabled or self.turn_state != "OPPONENT_THINKING":
-            return
-        if self.last_board_state is None:
-            return
-        elapsed = time.time() - self._last_toggle_time
-        if elapsed < 0.8:
-            return
-
-        (cap_x, cap_y, cap_w, cap_h), (pad_left, pad_top), (bw, bh) = self.board_win.get_board_capture_params(expand_ratio=0.8)
-        img_rgb = self.capture.grab_rect(cap_x, cap_y, cap_w, cap_h)
-        if img_rgb is None or img_rgb.size == 0:
-            return
-
-        # If opponent has been thinking > 10s, periodically reset calibration to eliminate lighting/flicker drift
-        if elapsed > 10.0 and int(elapsed) % 4 == 0:
-            self.detector.reset_calibration()
-
-        board_state, _, _ = self.detector.detect_stones_expanded(img_rgb, pad_left, pad_top, bw, bh)
-        my_val = BoardDetector.BLACK if self.my_color == "B" else BoardDetector.WHITE
-        opp_val = BoardDetector.WHITE if self.my_color == "B" else BoardDetector.BLACK
-
-        # 1. Self-Correction: Verify whether our previous auto-move actually landed on the real board
-        if self._last_auto_played_move and elapsed >= 1.6:
-            coord = BoardDetector.gtp_to_coord(self._last_auto_played_move)
-            if coord:
-                r, c = coord
-                if board_state[r, c] != my_val:
-                    print(f"[AutoPlayer] Self-check: stone at {self._last_auto_played_move} not detected on real board. Reverting to MY_TURN to retry.")
-                    self.sidebar_win.lbl_status.setText(f"⚠️ 我方落子({self._last_auto_played_move})未生效，自动回切重试")
-                    self._last_auto_played_move = None
-                    self.toggle_turn_manual()
-                    return
-            self._last_auto_played_move = None
-
-        # 2. Triple-Redundant Opponent Move Detection
-        # Check A: Direct stone addition at previously empty intersection
-        added_opp = np.argwhere((self.last_board_state == BoardDetector.EMPTY) & (board_state == opp_val))
-
-        # Check B: Net count of opponent stones increased
-        opp_cnt_old = np.sum(self.last_board_state == opp_val)
-        opp_cnt_new = np.sum(board_state == opp_val)
-
-        # Check C: Any stone difference on board while total stone count did not drop
-        total_old = np.sum(self.last_board_state > 0)
-        total_new = np.sum(board_state > 0)
-        diff_count = np.sum(self.last_board_state != board_state)
-
-        move_detected = False
-        if len(added_opp) >= 1:
-            move_detected = True
-        elif opp_cnt_new > opp_cnt_old:
-            move_detected = True
-        elif diff_count >= 1 and total_new >= total_old:
-            move_detected = True
-        elif elapsed > 12.0 and diff_count >= 1:
-            # Watchdog auto-healing: if opponent has supposedly thought for > 12s and any change exists, heal!
-            print(f"[AutoPlayer] Watchdog heal: diff detected after {elapsed:.1f}s. Switching to MY_TURN.")
-            move_detected = True
-
-        if move_detected:
-            print(f"[AutoPlayer] Opponent move detected (added: {len(added_opp)}, opp_cnt: {opp_cnt_old}->{opp_cnt_new}, diff: {diff_count}). Auto-switching to MY_TURN.")
-            self._last_auto_played_move = None
-            self.toggle_turn_manual()
-
     def quit_app(self):
-        self.opponent_check_timer.stop()
-        self.auto_player.cancel_pending()
         self.watchdog_timer.stop()
         self.key_timer.stop()
         self.katago.stop()
