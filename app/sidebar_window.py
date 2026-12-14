@@ -418,11 +418,11 @@ class SidebarWindow(QWidget):
 
         self.combo_komi = QComboBox()
         self.combo_komi.addItem("中国 7.5目 (互先)", 7.5)
-        self.combo_komi.addItem("野狐让先 0.0目 (8段打7段等)", 0.0)
-        self.combo_komi.addItem("日韩 6.5目 (弈城/日韩)", 6.5)
+        self.combo_komi.addItem("让先 0.0目 (无贴目)", 0.0)
+        self.combo_komi.addItem("日韩 6.5目 (互先)", 6.5)
         self.combo_komi.addItem("无和让先 0.5目 (贴半目)", 0.5)
         self.combo_komi.setFixedHeight(21)
-        self.combo_komi.setToolTip("选择当前对局平台的贴目规则：\n- 7.5目：中国规则/野狐同段互先\n- 0.0目：野狐8段打7段等让先局 (无贴目)\n- 6.5目：日韩规则/弈城互先")
+        self.combo_komi.setToolTip("选择当前棋局的贴目规则：\n- 7.5目：中国规则互先\n- 0.0目：让先局 (无贴目)\n- 6.5目：日韩规则互先")
         self.combo_komi.setStyleSheet("""
             QComboBox {
                 background-color: #121826;
